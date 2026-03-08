@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Antigravity File Manager</title>
+    <!-- FontAwesome for brilliant icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <script>
+        // Check for Dark Mode Preference before render
+        if(localStorage.getItem('theme') === 'dark') {
+            document.documentElement.classList.add('dark-mode');
+        }
+    </script>
+</head>
+<body class="dark-mode"> <!-- Defaulting to Dark/Space Mode -->
+    <div class="container">
+        <div class="header-row">
+            <h1><i class="fa-solid fa-satellite"></i> Antigravity File Manager</h1>
+            
+            <div class="controls-header">
+                <!-- Sorting UI -->
+                <form action="{{ url_for('index') }}" method="GET" id="sortForm">
+                    <select name="sort" class="sort-select" onchange="document.getElementById('sortForm').submit()">
+                        <option value="name" {% if current_sort == 'name' %}selected{% endif %}>Sort by Name</option>
+                        <option value="date" {% if current_sort == 'date' %}selected{% endif %}>Sort by Date</option>
+                        <option value="size" {% if current_sort == 'size' %}selected{% endif %}>Sort by Size</option>
+                    </select>
+                </form>
+                
+                <!-- Dark Mode Toggle -->
+                <button id="themeToggle" class="theme-toggle-btn">
+                    <i class="fa-solid fa-moon"></i> Theme
+                </button>
+            </div>
+        </div>
+        
+        <div class="upload-section glass-panel">
+            <h2><i class="fa-solid fa-cloud-arrow-up"></i> Upload File</h2>
+            <form id="uploadForm" action="{{ url_for('upload_file') }}" method="post" enctype="multipart/form-data">
+                <div class="upload-form-group">
+                    <input type="file" name="file" id="fileInput" class="file-input" required>
+                    <button type="submit" class="upload-btn">
+                        <i class="fa-solid fa-rocket"></i> Launch File
+                    </button>
+                </div>
+            </form>
+            <div class="progress-container" id="progressContainer">
+                <p id="progressText">Uploading... 0%</p>
+                <progress id="uploadProgress" value="0" max="100"></progress>
+            </div>
+        </div>
+
+        <div class="files-container">
+            {% for category in categories %}
+            {% if files[category] %} <!-- Only show categories that have files -->
+            <div class="category-section glass-panel">
+                <h2>{{ category.title() }}</h2>
+                <div class="files-grid">
+                    {% for file in files[category] %}
+                    <div class="file-card">
+                        <div class="file-icon">
+                            {% if category == 'images' %}
+                                <img src="{{ url_for('download_file', category=category, filename=file.name) }}" alt="{{ file.name }}">
+                            {% elif category == 'documents' %}
+                                <i class="fa-solid fa-file-pdf"></i>
+                            {% elif category == 'videos' %}
+                                <i class="fa-solid fa-file-video"></i>
+                            {% elif category == 'audio' %}
+                                <i class="fa-solid fa-file-audio"></i>
+                            {% else %}
+                                <i class="fa-solid fa-file"></i>
+                            {% endif %}
+                        </div>
+                        <div class="file-info">
+                            <p class="file-name" title="{{ file.name }}">{{ file.name[:25] + '...' if file.name|length > 25 else file.name }}</p>
+                            <p class="file-meta">{{ file.size_str }}</p>
+                            <div class="file-actions">
+                                <a href="{{ url_for('download_file', category=category, filename=file.name) }}" class="action-btn download" target="_blank" title="Download">
+                                    <i class="fa-solid fa-download"></i>
+                                </a>
+                                <a href="{{ url_for('delete_file', category=category, filename=file.name) }}" class="action-btn delete" title="Delete">
+                                    <i class="fa-solid fa-trash"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+            {% endif %}
+            {% endfor %}
+        </div>
+        
+        <p class="para">this website was supercharged to antigravity by an ai assistant.</p>
+    </div>
+
+    <script>
+        // --- Dark Mode Logic ---
+        const themeToggle = document.getElementById('themeToggle');
+        const body = document.body;
+        
+        // Initial icon update
+        updateThemeIcon();
+
+        themeToggle.addEventListener('click', () => {
+            body.classList.toggle('dark-mode');
+            if (body.classList.contains('dark-mode')) {
+                localStorage.setItem('theme', 'dark');
+            } else {
+                localStorage.setItem('theme', 'light');
+            }
+            updateThemeIcon();
+        });
+
+        function updateThemeIcon() {
+            if (body.classList.contains('dark-mode')) {
+                themeToggle.innerHTML = '<i class="fa-solid fa-sun"></i> Light Mode';
+            } else {
+                themeToggle.innerHTML = '<i class="fa-solid fa-moon"></i> Dark Mode';
+            }
+        }
+
+        // --- Upload Progress Logic ---
+        const uploadForm = document.getElementById('uploadForm');
+        const fileInput = document.getElementById('fileInput');
+        const progressContainer = document.getElementById('progressContainer');
+        const uploadProgress = document.getElementById('uploadProgress');
+        const progressText = document.getElementById('progressText');
+
+        uploadForm.addEventListener('submit', function(e) {
+            e.preventDefault(); // Prevent standard form submission
+
+            if(fileInput.files.length === 0) return;
+
+            const file = fileInput.files[0];
+            const formData = new FormData();
+            formData.append('file', file);
+
+            // Show progress bar
+            progressContainer.style.display = 'block';
+            uploadProgress.value = 0;
+            progressText.innerText = 'Uploading... 0%';
+
+            const xhr = new XMLHttpRequest();
+            xhr.open('POST', '{{ url_for("upload_file") }}', true);
+
+            // Upload progress event
+            xhr.upload.onprogress = function(e) {
+                if (e.lengthComputable) {
+                    const percentComplete = Math.round((e.loaded / e.total) * 100);
+                    uploadProgress.value = percentComplete;
+                    progressText.innerText = `Uploading... ${percentComplete}%`;
+                }
+            };
+
+            // Success or error event
+            xhr.onload = function() {
+                if (xhr.status === 200) {
+                    progressText.innerText = 'Upload Complete! Reloading...';
+                    setTimeout(() => window.location.reload(), 1000); // Reload to show new file
+                } else {
+                    progressText.innerText = `Error: ${xhr.responseText || 'Upload failed'}`;
+                    progressText.style.color = '#e74c3c';
+                }
+            };
+
+            xhr.onerror = function() {
+                progressText.innerText = 'Error during upload.';
+                progressText.style.color = '#e74c3c';
+            };
+
+            xhr.send(formData);
+        });
+    </script>
+</body>
+</html>
